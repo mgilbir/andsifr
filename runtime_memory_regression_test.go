@@ -245,3 +245,61 @@ func TestFailedInstantiationPreservesEscapedFunction(t *testing.T) {
 		})
 	}
 }
+
+// TestMemoryCapacityFromMax_ClampsToLimit is the end-to-end check for the
+// memory sizer: with WithMemoryCapacityFromMax, a module whose declared
+// maximum exceeds WithMemoryLimitPages used to be rejected at compile time
+// ("max 10 pages over limit of 5"). It must instead instantiate with its
+// maximum and capacity clamped to the limit, and growth past the limit must
+// still fail.
+func TestMemoryCapacityFromMax_ClampsToLimit(t *testing.T) {
+	const limit = 5
+	// (memory 1 10)
+	// (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+	bin := binaryencoding.EncodeModule(&wasm.Module{
+		TypeSection:     []wasm.FunctionType{{Params: []wasm.ValueType{wasm.ValueTypeI32}, Results: []wasm.ValueType{wasm.ValueTypeI32}, ParamNumInUint64: 1, ResultNumInUint64: 1}},
+		FunctionSection: []wasm.Index{0},
+		MemorySection:   &wasm.Memory{Min: 1, Max: 10, IsMaxEncoded: true},
+		ExportSection:   []wasm.Export{{Name: "grow", Type: wasm.ExternTypeFunc, Index: 0}},
+		CodeSection: []wasm.Code{{Body: []byte{
+			wasm.OpcodeLocalGet, 0, wasm.OpcodeMemoryGrow, 0, wasm.OpcodeEnd,
+		}}},
+	})
+
+	for _, compiler := range []bool{false, true} {
+		name := "interpreter"
+		if compiler {
+			name = "compiler"
+		}
+		t.Run(name, func(t *testing.T) {
+			config := wazero.NewRuntimeConfigInterpreter()
+			if compiler {
+				if !platform.CompilerSupported() {
+					t.Skip("compiler is not supported on this platform")
+				}
+				config = wazero.NewRuntimeConfigCompiler()
+			}
+			ctx := context.Background()
+			r := wazero.NewRuntimeWithConfig(ctx, config.WithMemoryLimitPages(limit).WithMemoryCapacityFromMax(true))
+			defer r.Close(ctx)
+
+			mod, err := r.Instantiate(ctx, bin)
+			require.NoError(t, err)
+
+			max, ok := mod.Memory().Definition().Max()
+			require.True(t, ok)
+			require.Equal(t, uint32(limit), max)
+
+			grow := mod.ExportedFunction("grow")
+			// Growing past the limit fails (-1) and leaves the size unchanged.
+			res, err := grow.Call(ctx, api.EncodeI32(limit))
+			require.NoError(t, err)
+			require.Equal(t, int32(-1), api.DecodeI32(res[0]))
+			// Growing up to the limit succeeds and returns the previous size.
+			res, err = grow.Call(ctx, api.EncodeI32(limit-1))
+			require.NoError(t, err)
+			require.Equal(t, int32(1), api.DecodeI32(res[0]))
+			require.Equal(t, uint32(limit*wasm.MemoryPageSize), mod.Memory().Size())
+		})
+	}
+}
