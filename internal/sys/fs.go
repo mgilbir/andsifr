@@ -320,7 +320,15 @@ func (c *FSContext) Renumber(from, to int32) sys.Errno {
 	if toFile, ok := c.openedFiles.Lookup(to); ok && to != from {
 		// Renumbering onto itself is a no-op: closing here would close the
 		// very file being renumbered (C47 in codebase-audit-2026-10-18.md).
-		if toFile.IsPreopen {
+		//
+		// Stdio file descriptors (0-2) are registered as preopens, but unlike
+		// directory preopens they are legitimate dup2/freopen targets: libc
+		// emulates `freopen(path, mode, stdin)` as open + fd_renumber(fd, 0),
+		// and wasmtime permits it. Closing a stdio entry never closes the
+		// embedder's file (every stdio wrapper's Close is a no-op). Only
+		// directory preopens remain protected, as replacing those would
+		// corrupt libc's preopen path-resolution table.
+		if toFile.IsPreopen && to > FdStderr {
 			return sys.ENOTSUP
 		}
 		_ = toFile.File.Close()
