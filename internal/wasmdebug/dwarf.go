@@ -59,55 +59,7 @@ func (d *DWARFLines) Line(instructionOffset uint64) (ret []string) {
 	d.mux.Lock()
 	defer d.mux.Unlock()
 
-	r := d.d.Reader()
-
-	var inlinedRoutines []*dwarf.Entry
-	var cu *dwarf.Entry
-	var inlinedDone bool
-entry:
-	for {
-		ent, err := r.Next()
-		if err != nil || ent == nil {
-			break
-		}
-
-		// If we already found the compilation unit and relevant inlined routines, we can stop searching entries.
-		if cu != nil && inlinedDone {
-			break
-		}
-
-		switch ent.Tag {
-		case dwarf.TagCompileUnit, dwarf.TagInlinedSubroutine:
-		default:
-			// Only CompileUnit and InlinedSubroutines are relevant.
-			continue
-		}
-
-		// Check if the entry spans the range which contains the target instruction.
-		ranges, err := d.d.Ranges(ent)
-		if err != nil {
-			continue
-		}
-		for _, pcs := range ranges {
-			start, end := pcs[0], pcs[1]
-			if isTombstoneAddr(start) || isTombstoneAddr(end) {
-				continue
-			}
-			if start <= instructionOffset && instructionOffset < end {
-				switch ent.Tag {
-				case dwarf.TagCompileUnit:
-					cu = ent
-				case dwarf.TagInlinedSubroutine:
-					inlinedRoutines = append(inlinedRoutines, ent)
-					// Search inlined subroutines until all the children.
-					inlinedDone = !ent.Children
-					// Not that "children" in the DWARF spec is defined as the next entry to this entry.
-					// See "2.3 Relationship of Debugging Information Entries" in https://dwarfstd.org/doc/DWARF4.pdf
-				}
-				continue entry
-			}
-		}
-	}
+	cu, inlinedRoutines := d.findEntries(instructionOffset)
 
 	// If the relevant compilation unit is not found, nothing we can do with this DWARF info.
 	if cu == nil {
@@ -216,6 +168,125 @@ entry:
 		}
 	}
 	return
+}
+
+// findEntries returns the compilation unit containing pc and the chain of
+// inlined subroutines containing it, outermost first.
+//
+// It walks the DIE tree and descends only into entries whose PC ranges contain
+// pc, skipping the children of those that do not, the same way addr2line
+// tools resolve inlined frames. Scanning all the entries of the compilation
+// unit flat instead matches entries of unrelated functions whenever their
+// ranges are malformed (see containingRangeEnd), and had to drop those ranges
+// altogether, losing real inlined frames such as the innermost one of a trap.
+//
+// Entries without PC ranges (e.g. namespaces enclosing Rust and C++
+// subprograms) are transparent containers.
+func (d *DWARFLines) findEntries(pc uint64) (cu *dwarf.Entry, inlined []*dwarf.Entry) {
+	// level is an open sibling list: end bounds the ranges of its entries, and
+	// matched is true when its parent contains pc.
+	type level struct {
+		end     uint64
+		matched bool
+	}
+	var levels []level
+
+	r := d.d.Reader()
+	for {
+		ent, err := r.Next()
+		if err != nil || ent == nil {
+			return
+		}
+		if ent.Tag == 0 { // End of a sibling list.
+			if len(levels) == 0 {
+				return // Malformed: more terminators than parents.
+			}
+			closed := levels[len(levels)-1]
+			levels = levels[:len(levels)-1]
+			if closed.matched {
+				// The subtree of the innermost entry containing pc is done.
+				return
+			}
+			continue
+		}
+
+		if len(levels) == 0 { // Top level: only a compilation unit can contain pc.
+			end, ok := d.containingRangeEnd(ent, pc, 0)
+			if ent.Tag != dwarf.TagCompileUnit || !ok {
+				if ent.Children {
+					r.SkipChildren()
+				}
+				continue
+			}
+			cu = ent
+			if !ent.Children {
+				return
+			}
+			levels = append(levels, level{end: end, matched: true})
+			continue
+		}
+
+		parent := levels[len(levels)-1]
+		if ent.Val(dwarf.AttrLowpc) == nil && ent.Val(dwarf.AttrRanges) == nil {
+			// No PC ranges: look inside, bounded by the enclosing range.
+			if ent.Children {
+				levels = append(levels, level{end: parent.end})
+			}
+			continue
+		}
+
+		end, ok := d.containingRangeEnd(ent, pc, parent.end)
+		if !ok {
+			if ent.Children {
+				r.SkipChildren()
+			}
+			continue
+		}
+		if ent.Tag == dwarf.TagInlinedSubroutine {
+			inlined = append(inlined, ent)
+		}
+		if ent.Children {
+			levels = append(levels, level{end: end, matched: true})
+		}
+	}
+}
+
+// containingRangeEnd returns the end of ent's PC range containing pc, with
+// the end clamped to bound when bound is non-zero, as an entry cannot extend
+// past the entry it is nested in.
+//
+// Ranges starting at a tombstone address (including 0) belong to dead code and
+// are ignored. LLVM's wasm output also has ranges whose start label resolved
+// to 0 while the end is real; their actual start is unknown, so they are
+// ignored too rather than risk reporting an inlined frame that is not there.
+//
+// debug/dwarf computes a length-encoded DW_AT_high_pc as low+length without
+// wrapping at the 32-bit wasm address size, so a range whose end label
+// resolved to 0 (or below the start) ends at or past 1<<32. As addr2line tools
+// (gimli) do, such a range, or one ending at a tombstone address, covers only
+// its start address. That is where LLVM emits such ranges for e.g. an inlined
+// call that ends the function, like the trap of an inlined runtime.abort.
+func (d *DWARFLines) containingRangeEnd(ent *dwarf.Entry, pc, bound uint64) (uint64, bool) {
+	ranges, err := d.d.Ranges(ent)
+	if err != nil {
+		return 0, false
+	}
+	for _, pcs := range ranges {
+		start, end := pcs[0], pcs[1]
+		if isTombstoneAddr(start) {
+			continue
+		}
+		if end >= 1<<32 || isTombstoneAddr(end) {
+			end = start + 1
+		}
+		if bound != 0 && end > bound {
+			end = bound
+		}
+		if start <= pc && pc < end {
+			return end, true
+		}
+	}
+	return 0, false
 }
 
 func formatLine(prefix, fileName string, line, col int64, inlined bool) string {
