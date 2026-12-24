@@ -1,6 +1,6 @@
 module github.com/mgilbir/andsifr/internal/version/testdata
 
-go 1.25.0
+go 1.26.0
 
 require github.com/mgilbir/andsifr v0.0.0-20220818123113-1948909ec0b1
 

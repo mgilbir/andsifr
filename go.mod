@@ -1,7 +1,7 @@
 module github.com/mgilbir/andsifr
 
 // Floor Go version of wazero (current - 1)
-go 1.25.0
+go 1.26.0
 
 // All the beta tags are retracted and replaced with "pre" to prevent users
 // from accidentally upgrading into the broken beta 1.
