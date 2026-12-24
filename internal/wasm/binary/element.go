@@ -25,6 +25,9 @@ func decodeElementInitValueVector(r *bytes.Reader) ([]wasm.ConstantExpression, e
 	if err != nil {
 		return nil, fmt.Errorf("get size of vector: %w", err)
 	}
+	if err = ensureVectorCountFits(r, vs, "element init"); err != nil {
+		return nil, err
+	}
 
 	vec := make([]wasm.ConstantExpression, vs)
 	for i := range vec {
@@ -45,6 +48,9 @@ func decodeElementConstExprVector(r *bytes.Reader, elemType wasm.RefType, enable
 	vs, _, err := leb128.DecodeUint32(r)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get the size of constexpr vector: %w", err)
+	}
+	if err = ensureVectorCountFits(r, vs, "element const expr"); err != nil {
+		return nil, err
 	}
 	vec := make([]wasm.ConstantExpression, vs)
 	for i := range vec {

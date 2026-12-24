@@ -21,6 +21,10 @@ func decodeCode(r *bytes.Reader, codeSectionStart uint64, ret *wasm.Code) (err e
 	if err != nil {
 		return fmt.Errorf("get the size of code: %w", err)
 	}
+	// The body is allocated from ss below, so bound it by the input first.
+	if err = ensureSizeFits(r, uint64(ss), "code body"); err != nil {
+		return err
+	}
 	remaining := int64(ss)
 
 	// Parse #locals.

@@ -124,42 +124,42 @@ func TestDecodeNameSection_Errors(t *testing.T) {
 		{
 			name:        "EOF after module name size",
 			input:       []byte{subsectionIDModuleName, ignoredSubsectionSize, 5},
-			expectedErr: "failed to read module name: EOF",
+			expectedErr: "module name size 5 exceeds remaining bytes 0",
 		},
 		{
 			name:        "EOF after function name count",
 			input:       []byte{subsectionIDFunctionNames, ignoredSubsectionSize, 2},
-			expectedErr: "failed to read a function index in subsection[1]: EOF",
+			expectedErr: "subsection[1] function vector count 2 exceeds remaining bytes 0",
 		},
 		{
 			name:        "EOF after local names function count",
 			input:       []byte{subsectionIDLocalNames, ignoredSubsectionSize, 2},
-			expectedErr: "failed to read a function index in subsection[2]: EOF",
+			expectedErr: "subsection[2] function vector count 2 exceeds remaining bytes 0",
 		},
 		{
 			name:        "EOF after function name index",
 			input:       []byte{subsectionIDFunctionNames, ignoredSubsectionSize, 2, 0},
-			expectedErr: "failed to read function[0] name size: EOF",
+			expectedErr: "subsection[1] function vector count 2 exceeds remaining bytes 1",
 		},
 		{
 			name:        "EOF after local names function index",
 			input:       []byte{subsectionIDLocalNames, ignoredSubsectionSize, 2, 0},
-			expectedErr: "failed to read the local count for function[0]: EOF",
+			expectedErr: "subsection[2] function vector count 2 exceeds remaining bytes 1",
 		},
 		{
 			name:        "EOF after function name size",
 			input:       []byte{subsectionIDFunctionNames, ignoredSubsectionSize, 2, 0, 5},
-			expectedErr: "failed to read function[0] name: EOF",
+			expectedErr: "function[0] name size 5 exceeds remaining bytes 0",
 		},
 		{
 			name:        "EOF after local names count for a function index",
 			input:       []byte{subsectionIDLocalNames, ignoredSubsectionSize, 2, 0, 2},
-			expectedErr: "failed to read a local index of function[0]: EOF",
+			expectedErr: "function[0] local name vector count 2 exceeds remaining bytes 0",
 		},
 		{
 			name:        "EOF after local name size",
 			input:       []byte{subsectionIDLocalNames, ignoredSubsectionSize, 2, 0, 2, 1},
-			expectedErr: "failed to read function[0] local[1] name size: EOF",
+			expectedErr: "function[0] local name vector count 2 exceeds remaining bytes 1",
 		},
 	}
 

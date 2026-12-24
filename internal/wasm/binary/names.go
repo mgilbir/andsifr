@@ -115,6 +115,9 @@ func decodeLocalNames(r *bytes.Reader) (wasm.IndirectNameMap, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to read the local count for function[%d]: %w", functionIndex, err)
 		}
+		if err = ensureVectorCountFits(r, localCount, fmt.Sprintf("function[%d] local name", functionIndex)); err != nil {
+			return nil, err
+		}
 
 		locals := make(wasm.NameMap, localCount)
 		for j := uint32(0); j < localCount; j++ {
@@ -146,6 +149,10 @@ func decodeFunctionCount(r *bytes.Reader, subsectionID uint8) (uint32, error) {
 	functionCount, _, err := leb128.DecodeUint32(r)
 	if err != nil {
 		return 0, fmt.Errorf("failed to read the function count of subsection[%d]: %w", subsectionID, err)
+	}
+	// The count sizes a map allocated before any entry is read.
+	if err = ensureVectorCountFits(r, functionCount, fmt.Sprintf("subsection[%d] function", subsectionID)); err != nil {
+		return 0, err
 	}
 	return functionCount, nil
 }
