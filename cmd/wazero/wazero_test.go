@@ -330,7 +330,12 @@ func TestRun(t *testing.T) {
 			wasm:       wasmCatTinygo,
 			wazeroOpts: []string{"--hostlogging=filesystem", fmt.Sprintf("--mount=%s:/animals:ro", bearDir)},
 			wasmArgs:   []string{"/animals/bear.txt"},
+			// TinyGo 0.45's runtime reads the first preopen twice at startup.
 			expectedStderr: fmt.Sprintf(`==> wasi_snapshot_preview1.fd_prestat_get(fd=3)
+<== (prestat={pr_name_len=8},errno=ESUCCESS)
+==> wasi_snapshot_preview1.fd_prestat_dir_name(fd=3)
+<== (path=/animals,errno=ESUCCESS)
+==> wasi_snapshot_preview1.fd_prestat_get(fd=3)
 <== (prestat={pr_name_len=8},errno=ESUCCESS)
 ==> wasi_snapshot_preview1.fd_prestat_dir_name(fd=3)
 <== (path=/animals,errno=ESUCCESS)
@@ -342,9 +347,9 @@ func TestRun(t *testing.T) {
 <== (opened_fd=4,errno=ESUCCESS)
 ==> wasi_snapshot_preview1.fd_filestat_get(fd=4)
 <== (filestat={filetype=REGULAR_FILE,size=5,mtim=%d},errno=ESUCCESS)
-==> wasi_snapshot_preview1.fd_read(fd=4,iovs=64664,iovs_len=1)
+==> wasi_snapshot_preview1.fd_read(fd=4,iovs=64504,iovs_len=1)
 <== (nread=5,errno=ESUCCESS)
-==> wasi_snapshot_preview1.fd_read(fd=4,iovs=64664,iovs_len=1)
+==> wasi_snapshot_preview1.fd_read(fd=4,iovs=64504,iovs_len=1)
 <== (nread=0,errno=ESUCCESS)
 ==> wasi_snapshot_preview1.fd_close(fd=4)
 <== errno=ESUCCESS
