@@ -12,6 +12,23 @@ import (
 // line number, source code file, etc, can change. Therefore,
 // even though these binaries are huge, we check them in to the repositories.
 
+// TinyGoWasm is built with TinyGo 0.45.0. DWARF embeds absolute source paths
+// (of main.go, TINYGOROOT and GOROOT) and TinyGo caches compiled packages, so
+// it is built from neutral paths with a fresh cache, so as not to commit the
+// builder's home directory:
+//
+//	mkdir /tmp/dwarf && cp testdata/tinygo/main.go /tmp/dwarf/
+//	cp -a "$(go env GOROOT)" /tmp/go   # with TinyGo extracted to /tmp/tinygo
+//	cd /tmp/dwarf && env -i PATH=/tmp/tinygo/bin:/tmp/go/bin:/usr/bin:/bin \
+//		GOROOT=/tmp/go TINYGOROOT=/tmp/tinygo HOME=/tmp/dwarf \
+//		XDG_CACHE_HOME=/tmp/tinygo-cache GOCACHE=/tmp/tinygo-cache/go \
+//		GOPATH=/tmp/tinygo-cache/gopath \
+//		tinygo build -o main.wasm -target=wasip1 main.go
+//
+// Then check `strings main.wasm | grep -E '/(home|Users)/'` is empty, and
+// regenerate the goldens in internal/wasmdebug and
+// internal/integration_test/engine from wasmtime's backtrace.
+//
 //go:embed testdata/tinygo/main.wasm
 var TinyGoWasm []byte
 

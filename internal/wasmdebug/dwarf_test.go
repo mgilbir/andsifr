@@ -169,62 +169,72 @@ func TestDWARFLines_Line_TinyGo(t *testing.T) {
 
 	// codeSecStart is the beginning of the code section in the Wasm binary.
 	// If dwarftestdata.TinyGoWasm has been changed, we need to inspect by `wasm-tools objdump`.
-	const codeSecStart = 0x16f
+	const codeSecStart = 0x1dd
 
 	// These cases are crafted by matching the stack trace result from wasmtime. To verify, run:
 	//
 	// 	WASMTIME_BACKTRACE_DETAILS=1 wasmtime run internal/testing/dwarftestdata/testdata/tinygo/main.wasm
 	//
-	// And this should produce the output as:
+	// And this should produce the output as (wasm-tools addr2line agrees):
 	//
 	// Caused by:
 	//    0: failed to invoke command default
 	//    1: error while executing at wasm backtrace:
-	//           0: 0x1a62 - runtime.abort
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/runtime_tinygowasm.go:70:6              - runtime._panic
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/panic.go:52:7
-	//           1: 0x3168 - main.c
-	//                           at /Users/mathetake/Downloads/tinygo/tmo/main.go:16:7
-	//           2: 0x3106 - main.b
-	//                           at /Users/mathetake/Downloads/tinygo/tmo/main.go:12:3
-	//           3: 0x30a8 - main.a
-	//                           at /Users/mathetake/Downloads/tinygo/tmo/main.go:8:3
-	//           4: 0x22b8 - main.main
-	//                           at /Users/mathetake/Downloads/tinygo/tmo/main.go:4:3
-	//           5: 0x213a - runtime.run$1
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/scheduler_any.go:25:11
-	//           6:  0x85f - <goroutine wrapper>
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/scheduler_any.go:23:2
-	//           7:  0x192 - tinygo_launch
-	//                           at /Users/mathetake/Downloads/tinygo/src/internal/task/task_asyncify_wasm.S:59
-	//           8: 0x2033 - (*internal/task.Task).Resume
-	//                           at /Users/mathetake/Downloads/tinygo/src/internal/task/task_asyncify.go:109:17              - runtime.scheduler
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/scheduler.go:236:11
-	//           9: 0x1f01 - runtime.run
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/scheduler_any.go:28:11
-	//          10: 0x1e81 - _start
-	//                           at /Users/mathetake/Downloads/tinygo/src/runtime/runtime_wasm_wasi.go:21:5
+	//           0:   0x3cd8 - runtime.abort
+	//                           at /tmp/tinygo/src/runtime/runtime_tinygowasm.go:70:6
+	//                       - runtime.panicOrGoexit
+	//                           at /tmp/tinygo/src/runtime/panic.go:101:7
+	//                       - runtime._panic
+	//                           at /tmp/tinygo/src/runtime/panic.go:57:15
+	//                       - main.c
+	//                           at /tmp/dwarf/main.go:16:7
+	//                       - main.b
+	//                           at /tmp/dwarf/main.go:12:3
+	//                       - main.a
+	//                           at /tmp/dwarf/main.go:8:3
+	//                       - main.main
+	//                           at /tmp/dwarf/main.go:4:3
+	//                       - runtime.run$1
+	//                           at /tmp/tinygo/src/runtime/scheduler_cooperative.go:321:11
+	//           1:   0x3922 - <goroutine wrapper>
+	//                           at /tmp/tinygo/src/runtime/scheduler_cooperative.go:319:2
+	//           2:    0x22c - tinygo_launch
+	//                           at /tmp/tinygo/src/internal/task/task_asyncify_wasm.S:65:0
+	//           3:   0x2b9b - (*internal/task.Task).Resume
+	//                           at /tmp/tinygo/src/internal/task/task_asyncify.go:221:17
+	//                       - runtime.scheduler
+	//                           at /tmp/tinygo/src/runtime/scheduler_cooperative.go:279:11
+	//                       - runtime.run
+	//                           at /tmp/tinygo/src/runtime/scheduler_cooperative.go:324:11
+	//                       - _start
+	//                           at /tmp/tinygo/src/runtime/runtime_wasmentry.go:19:5
 	for _, tc := range []struct {
 		offset uint64
 		exp    []string
 	}{
-		{offset: 0x1e81 - codeSecStart, exp: []string{"runtime/runtime_wasm_wasi.go:21:5"}},
-		{offset: 0x1f01 - codeSecStart, exp: []string{"runtime/scheduler_any.go:28:11"}},
-		{offset: 0x2033 - codeSecStart, exp: []string{
-			"internal/task/task_asyncify.go:109:17",
-			"runtime/scheduler.go:236:11",
+		// The innermost inlined call (abort, inlined into panicOrGoexit at
+		// panic.go:101:7) encodes DW_AT_high_pc as a length that wraps to 1<<32,
+		// as its range ends at the end of the function. It must still be found.
+		{offset: 0x3cd8 - codeSecStart, exp: []string{
+			"runtime/runtime_tinygowasm.go:70:6",
+			"runtime/panic.go:101:7",
+			"runtime/panic.go:57:15",
+			"main.go:16:7",
+			"main.go:12:3",
+			"main.go:8:3",
+			"main.go:4:3",
+			"runtime/scheduler_cooperative.go:321:11",
 		}},
-		{offset: 0x192 - codeSecStart, exp: []string{"internal/task/task_asyncify_wasm.S:59"}},
-		{offset: 0x85f - codeSecStart, exp: []string{"runtime/scheduler_any.go:23:2"}},
-		{offset: 0x213a - codeSecStart, exp: []string{"runtime/scheduler_any.go:25:11"}},
-		{offset: 0x22b8 - codeSecStart, exp: []string{"main.go:4:3"}},
-		{offset: 0x30a8 - codeSecStart, exp: []string{"main.go:8:3"}},
-		{offset: 0x3106 - codeSecStart, exp: []string{"main.go:12:3"}},
-		{offset: 0x3168 - codeSecStart, exp: []string{"main.go:16:7"}},
-		// Note(important): this case is different from the output of Wasmtime, which produces the incorrect inline info (panic.go:52:7).
-		// Actually, "runtime_tinygowasm.go:70:6" invokes trap() which is translated as "unreachable" instruction by LLVM, so there won't be
-		// any inlined function invocation here.
-		{offset: 0x1a62 - codeSecStart, exp: []string{"runtime/runtime_tinygowasm.go:70:6"}},
+		// Unrelated inlined abort calls in other functions also have ranges
+		// wrapping to 1<<32 and starting before this offset: they must not match.
+		{offset: 0x3922 - codeSecStart, exp: []string{"runtime/scheduler_cooperative.go:319:2"}},
+		{offset: 0x22c - codeSecStart, exp: []string{"internal/task/task_asyncify_wasm.S:65"}},
+		{offset: 0x2b9b - codeSecStart, exp: []string{
+			"internal/task/task_asyncify.go:221:17",
+			"runtime/scheduler_cooperative.go:279:11",
+			"runtime/scheduler_cooperative.go:324:11",
+			"runtime/runtime_wasmentry.go:19:5",
+		}},
 	} {
 		tc := tc
 		t.Run(fmt.Sprintf("%#x/%s", tc.offset, tc.exp), func(t *testing.T) {

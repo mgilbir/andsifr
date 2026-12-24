@@ -32,31 +32,28 @@ func TestEngineInterpreter_DWARF(t *testing.T) {
 }
 
 func testTinyGoDWARF(t *testing.T, r wazero.Runtime) {
-	runDWARFTest(t, r, dwarftestdata.TinyGoWasm, `module[] function[_start] failed: wasm error: unreachable
+	// Matches wasmtime's backtrace and wasm-tools addr2line for the same
+	// offsets; see TestDWARFLines_Line_TinyGo in internal/wasmdebug.
+	runDWARFTest(t, r, dwarftestdata.TinyGoWasm, `module[main] function[_start] failed: wasm error: unreachable
 wasm stack trace:
-	.runtime._panic(i32)
-		0x18f3: /runtime_tinygowasm.go:70:6
-	.main.c()
-		0x2ff9: /main.go:16:7
-	.main.b()
-		0x2f97: /main.go:12:3
-	.main.a()
-		0x2f39: /main.go:8:3
-	.main.main()
-		0x2149: /main.go:4:3
-	.runtime.run$1()
-		0x1fcb: /scheduler_any.go:25:11
-	.runtime.run$1$gowrapper(i32)
-		0x6f0: /scheduler_any.go:23:2
-	.tinygo_launch(i32)
-		0x23: /task_asyncify_wasm.S:59
-	.runtime.scheduler()
-		0x1ec4: /task_asyncify.go:109:17 (inlined)
-		        /scheduler.go:236:11
-	.runtime.run()
-		0x1d92: /scheduler_any.go:28:11
-	._start()
-		0x1d12: /runtime_wasm_wasi.go:21:5`)
+	main.runtime.run$1()
+		0x3afb: /runtime_tinygowasm.go:70:6 (inlined)
+		        /panic.go:101:7 (inlined)
+		        /panic.go:57:15 (inlined)
+		        /main.go:16:7 (inlined)
+		        /main.go:12:3 (inlined)
+		        /main.go:8:3 (inlined)
+		        /main.go:4:3 (inlined)
+		        /scheduler_cooperative.go:321:11
+	main.runtime.run$1$gowrapper(i32)
+		0x3745: /scheduler_cooperative.go:319:2
+	main.tinygo_launch(i32)
+		0x4f: /task_asyncify_wasm.S:65
+	main._start()
+		0x29be: /task_asyncify.go:221:17 (inlined)
+		        /scheduler_cooperative.go:279:11 (inlined)
+		        /scheduler_cooperative.go:324:11 (inlined)
+		        /runtime_wasmentry.go:19:5`)
 }
 
 func testZigDWARF(t *testing.T, r wazero.Runtime) {
