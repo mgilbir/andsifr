@@ -71,7 +71,7 @@ jobs:
           arch: amd64
         - os: windows-2025
           arch: amd64
-        - os: macos-14
+        - os: macos-26
           arch: arm64
         go-version:
           - "1.27"  # Current Go version
@@ -273,7 +273,7 @@ jobs:
         platform:
           - os: ubuntu-24.04
             arch: amd64
-          - os: macos-14
+          - os: macos-26
             arch: arm64
 
     steps:
