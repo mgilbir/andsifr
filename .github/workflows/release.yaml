@@ -124,7 +124,7 @@ jobs:
       - name: Test Windows Installer
         if: runner.os == 'Windows'
         run: |
-          unzip dist/wazero_${{ needs.pre_release.outputs.VERSION }}_windows_amd64.zip
+          7z x -y dist/wazero_${{ needs.pre_release.outputs.VERSION }}_windows_amd64.zip
           ./wazero version | grep ${{ needs.pre_release.outputs.VERSION }}
         shell: bash
 
