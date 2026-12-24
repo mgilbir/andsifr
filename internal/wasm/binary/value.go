@@ -17,6 +17,10 @@ func decodeValueTypes(r *bytes.Reader, num uint32, enabledFeatures api.CoreFeatu
 	if num == 0 {
 		return nil, nil
 	}
+	// Each value type takes at least one byte, so a count beyond the input is malformed.
+	if err := ensureVectorCountFits(r, num, "value type"); err != nil {
+		return nil, err
+	}
 
 	ret := make([]wasm.ValueType, 0, num)
 	for i := uint32(0); i < num; i++ {
@@ -89,6 +93,9 @@ func decodeUTF8(r *bytes.Reader, contextFormat string, contextArgs ...interface{
 
 	if size == 0 {
 		return "", uint32(sizeOfSize), nil
+	}
+	if err = ensureSizeFits(r, uint64(size), fmt.Sprintf(contextFormat, contextArgs...)); err != nil {
+		return "", 0, err
 	}
 
 	buf := make([]byte, size)

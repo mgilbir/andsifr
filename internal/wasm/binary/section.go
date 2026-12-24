@@ -21,6 +21,16 @@ func ensureVectorCountFits(r *bytes.Reader, vs uint32, what string) error {
 	return nil
 }
 
+// ensureSizeFits is ensureVectorCountFits for a declared byte length (a code body, a
+// data segment's init bytes, a name or a custom section payload) that is allocated
+// before it is read.
+func ensureSizeFits(r *bytes.Reader, size uint64, what string) error {
+	if size > uint64(r.Len()) {
+		return fmt.Errorf("%s size %d exceeds remaining bytes %d", what, size, r.Len())
+	}
+	return nil
+}
+
 func decodeTypeSection(enabledFeatures api.CoreFeatures, r *bytes.Reader) ([]wasm.FunctionType, error) {
 	vs, _, err := leb128.DecodeUint32(r)
 	if err != nil {

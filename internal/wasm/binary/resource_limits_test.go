@@ -103,3 +103,57 @@ func TestDecodeModule_VectorCountExceedsInputRejected(t *testing.T) {
 		})
 	}
 }
+
+// TestDecodeModule_DeclaredSizeExceedsInputRejected covers the allocations sized
+// by a declared length that the section-count bound above does not reach: names,
+// custom section payloads, value types and name-section maps. Each module is a
+// few bytes long but declares 2^32-1 elements or bytes, which previously made
+// the decoder allocate up to ~96 GiB before noticing the input was short.
+func TestDecodeModule_DeclaredSizeExceedsInputRejected(t *testing.T) {
+	huge := u32(0xffffffff)
+	section := func(id wasm.SectionID, body ...byte) []byte {
+		ret := append([]byte{id}, u32(uint32(len(body)))...)
+		return append(ret, body...)
+	}
+	// nameSection builds a "name" custom section holding one subsection.
+	nameSection := func(subsectionID byte, body ...byte) []byte {
+		sub := append([]byte{subsectionID}, u32(uint32(len(body)))...)
+		sub = append(sub, body...)
+		return section(wasm.SectionIDCustom, append([]byte{4, 'n', 'a', 'm', 'e'}, sub...)...)
+	}
+
+	tests := []struct {
+		name    string
+		section []byte
+		dwarf   bool
+	}{
+		{name: "import module name", section: section(wasm.SectionIDImport, append([]byte{1}, huge...)...)},
+		{name: "export name", section: section(wasm.SectionIDExport, append([]byte{1}, huge...)...)},
+		{name: "custom section name", section: section(wasm.SectionIDCustom, huge...)},
+		{
+			// The declared section size, not its contents, sizes the payload; DWARF
+			// (on by default in wazero.RuntimeConfig) makes the decoder keep it.
+			name:    "custom section payload",
+			section: append(append([]byte{wasm.SectionIDCustom}, huge...), 1, 'x'),
+			dwarf:   true,
+		},
+		{name: "function param types", section: section(wasm.SectionIDType, append([]byte{1, 0x60}, huge...)...)},
+		{name: "function result types", section: section(wasm.SectionIDType, append([]byte{1, 0x60, 0}, huge...)...)},
+		{name: "function names", section: nameSection(subsectionIDFunctionNames, huge...)},
+		{name: "local names functions", section: nameSection(subsectionIDLocalNames, huge...)},
+		{name: "local names locals", section: nameSection(subsectionIDLocalNames, append([]byte{1, 0}, huge...)...)},
+	}
+
+	for _, tt := range tests {
+		tc := tt
+		t.Run(tc.name, func(t *testing.T) {
+			bin := append([]byte{}, Magic...)
+			bin = append(bin, version...)
+			bin = append(bin, tc.section...)
+
+			_, err := DecodeModule(bin, api.CoreFeaturesV2, 65536, false, tc.dwarf, false)
+			require.Error(t, err)
+			require.True(t, bytes.Contains([]byte(err.Error()), []byte("exceeds remaining bytes")), err.Error())
+		})
+	}
+}

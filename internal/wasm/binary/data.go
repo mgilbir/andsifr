@@ -70,6 +70,9 @@ func decodeDataSegment(r *bytes.Reader, enabledFeatures api.CoreFeatures, ret *w
 		err = fmt.Errorf("get the size of vector: %v", err)
 		return
 	}
+	if err = ensureSizeFits(r, uint64(vs), "data init"); err != nil {
+		return
+	}
 
 	ret.Init = make([]byte, vs)
 	if _, err = io.ReadFull(r, ret.Init); err != nil {
