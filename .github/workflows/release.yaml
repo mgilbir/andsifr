@@ -11,7 +11,7 @@ on:
     tags: 'v[0-9]+.[0-9]+.[0-9]+**'  # Ex. v0.2.0 v0.2.1-rc2
 
 env: # Update this prior to requiring a higher minor version in go.mod
-  GO_VERSION: "1.26"
+  GO_VERSION: "1.27"
 
 defaults:
   run:  # use bash for all operating systems unless overridden
@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false # don't fail fast as sometimes failures are arch/OS specific
       matrix:
-        os: [ubuntu-24.04, macos-14, windows-2025]
+        os: [ubuntu-24.04, macos-26, windows-2025]
 
     steps:
       - uses: actions/checkout@v6
@@ -124,7 +124,7 @@ jobs:
       - name: Test Windows Installer
         if: runner.os == 'Windows'
         run: |
-          unzip dist/wazero_${{ needs.pre_release.outputs.VERSION }}_windows_amd64.zip
+          7z x -y dist/wazero_${{ needs.pre_release.outputs.VERSION }}_windows_amd64.zip
           ./wazero version | grep ${{ needs.pre_release.outputs.VERSION }}
         shell: bash
 

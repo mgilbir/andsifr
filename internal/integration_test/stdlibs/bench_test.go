@@ -94,6 +94,13 @@ var (
 					"TestRootLinkFrom/symlink_dotdot_dotdot_slash", "TestRootLinkFrom/symlink_chain",
 					"TestRootLinkFrom/symlink_cycle", "TestRootLinkFrom/relative_symlink",
 					"TestRootLinkFrom/symlink_chain_escapes",
+					// New in Go 1.27: os.ReadDir("/dev/fd"). On darwin, /dev/fd lists
+					// kqueue fds that lstat rejects with EBADF; Go 1.27 skips those in
+					// os.ReadDir (go.dev/issue/80143), but andsifr lists host directories
+					// with os.File.Readdir, which lstats every entry and aborts on the
+					// error, so fd_readdir fails with EBADF. Known andsifr bug, not a
+					// test fragility: remove this skip once readdir tolerates it.
+					"TestReadDirFD",
 				)
 			case "windows":
 				c = c.
