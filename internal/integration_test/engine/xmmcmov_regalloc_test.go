@@ -16,7 +16,7 @@ var xmmCmovRegallocWasm []byte
 // TestXmmCmovRegalloc is a regression test for an amd64 compiler bug where
 // xmmCMov, which implements a float select, declared its destination as a def
 // only and not as a use. Nothing then prevented the register allocator from
-// evicting it, returning garbage. See upstream wazero issue 2534.
+// evicting it, returning garbage.
 func TestXmmCmovRegalloc(t *testing.T) {
 	ctx := context.Background()
 	r := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig())
