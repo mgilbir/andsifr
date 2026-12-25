@@ -14,21 +14,42 @@ import (
 // be satisfied by the remaining bytes in r, as every element of a vector occupies at
 // least one byte. This bounds the allocation made before any element is decoded, so a
 // malformed module cannot make the decoder allocate gigabytes from a small input.
+//
+// what must be cheap to compute: it is evaluated on every call, not only on failure.
+// Call sites whose description is formatted (fmt.Sprintf, concatenation) check
+// vectorCountExceeds first and build the description only when it reports true, as
+// decoding runs these checks once per import, export, name and function.
 func ensureVectorCountFits(r *bytes.Reader, vs uint32, what string) error {
-	if uint64(vs) > uint64(r.Len()) {
-		return fmt.Errorf("%s vector count %d exceeds remaining bytes %d", what, vs, r.Len())
+	if vectorCountExceeds(r, vs) {
+		return errVectorCountExceeds(r, vs, what)
 	}
 	return nil
 }
 
+func vectorCountExceeds(r *bytes.Reader, vs uint32) bool {
+	return uint64(vs) > uint64(r.Len())
+}
+
+func errVectorCountExceeds(r *bytes.Reader, vs uint32, what string) error {
+	return fmt.Errorf("%s vector count %d exceeds remaining bytes %d", what, vs, r.Len())
+}
+
 // ensureSizeFits is ensureVectorCountFits for a declared byte length (a code body, a
 // data segment's init bytes, a name or a custom section payload) that is allocated
-// before it is read.
+// before it is read. The same rule about what applies; see sizeExceeds.
 func ensureSizeFits(r *bytes.Reader, size uint64, what string) error {
-	if size > uint64(r.Len()) {
-		return fmt.Errorf("%s size %d exceeds remaining bytes %d", what, size, r.Len())
+	if sizeExceeds(r, size) {
+		return errSizeExceeds(r, size, what)
 	}
 	return nil
+}
+
+func sizeExceeds(r *bytes.Reader, size uint64) bool {
+	return size > uint64(r.Len())
+}
+
+func errSizeExceeds(r *bytes.Reader, size uint64, what string) error {
+	return fmt.Errorf("%s size %d exceeds remaining bytes %d", what, size, r.Len())
 }
 
 func decodeTypeSection(enabledFeatures api.CoreFeatures, r *bytes.Reader) ([]wasm.FunctionType, error) {

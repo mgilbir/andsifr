@@ -94,8 +94,8 @@ func decodeUTF8(r *bytes.Reader, contextFormat string, contextArgs ...interface{
 	if size == 0 {
 		return "", uint32(sizeOfSize), nil
 	}
-	if err = ensureSizeFits(r, uint64(size), fmt.Sprintf(contextFormat, contextArgs...)); err != nil {
-		return "", 0, err
+	if sizeExceeds(r, uint64(size)) {
+		return "", 0, errSizeExceeds(r, uint64(size), fmt.Sprintf(contextFormat, contextArgs...))
 	}
 
 	buf := make([]byte, size)
