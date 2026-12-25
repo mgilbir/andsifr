@@ -9,9 +9,20 @@ on:
   push:
     branches: [main]
     tags: 'v[0-9]+.[0-9]+.[0-9]+**'  # Ex. v0.2.0 v0.2.1-rc2
+  # Builds, tests and drafts the release of an existing tag from that tag's commit,
+  # using this workflow as it is on the branch it is run from. This allows to
+  # recover a tag whose release failed without moving the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag, e.g. v0.1.0'
+        required: true
+        type: string
 
 env: # Update this prior to requiring a higher minor version in go.mod
   GO_VERSION: "1.27"
+  # The tag being released: the pushed tag, or the dispatch input. Empty otherwise.
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
 
 defaults:
   run:  # use bash for all operating systems unless overridden
@@ -19,7 +30,8 @@ defaults:
 
 concurrency:
   # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-using-concurrency-to-cancel-any-in-progress-job-or-run
-  group: ${{ github.ref }}-${{ github.workflow }}-${{ github.actor }}
+  # inputs.tag keeps a dispatched release from being cancelled by a push to the same branch.
+  group: ${{ github.ref }}-${{ github.workflow }}-${{ github.actor }}-${{ inputs.tag }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +42,17 @@ jobs:
     outputs:
       VERSION: ${{ steps.output-version.outputs.VERSION }}
     steps:
+      - name: Validate the release tag
+        if: env.RELEASE_TAG != ''
+        run: |
+          if ! [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "not a release tag: ${RELEASE_TAG}" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
+        with:  # On dispatch, build the tag's commit, not the branch the workflow runs from.
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || '' }}
 
       - uses: actions/setup-go@v6
         with:
@@ -45,7 +67,7 @@ jobs:
           key: pre-release-check-${{ runner.os }}-go-${{ matrix.go-version }}-${{ hashFiles('**/go.sum', 'Makefile') }}
 
       - name: Make artifacts (test)
-        if: github.event_name != 'push' || !contains(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG == ''
         run: |
           VERSION=${{ github.sha }}
           make dist VERSION=$VERSION
@@ -53,10 +75,10 @@ jobs:
         shell: bash
 
       - name: Make artifacts
-        # Triggers only on tag creation.
-        if: github.event_name == 'push' && contains(github.ref, 'refs/tags/')
+        # Triggers only when releasing a tag.
+        if: env.RELEASE_TAG != ''
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
+          VERSION=${RELEASE_TAG#v}
           make dist VERSION=$VERSION
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
         shell: bash
@@ -128,9 +150,9 @@ jobs:
           ./wazero version | grep ${{ needs.pre_release.outputs.VERSION }}
         shell: bash
 
-  # Triggers only on the tag creation.
+  # Triggers only when releasing a tag.
   release:
-    if: github.event_name == 'push' && contains(github.ref, 'refs/tags/')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch'
     needs: pre_release_test
     name: Release
     runs-on: ubuntu-24.04
@@ -139,6 +161,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The workflow's own commit, with full history and tags: release_notes.sh runs from
+      # here, so a dispatched run uses the current script rather than the tag's copy.
       - uses: actions/checkout@v6
         with:  # Ensure release_notes.sh can see prior commits
           fetch-depth: 0
@@ -155,8 +179,8 @@ jobs:
       - name: Create draft release
         run: |
           ls dist
-          tag="${GITHUB_REF#refs/tags/}"
-          ./.github/workflows/release_notes.sh ${tag} > release-notes.txt
-          gh release create ${tag} --draft --notes-file release-notes.txt --title ${GITHUB_REF#refs/tags/} ./dist/*
+          ./.github/workflows/release_notes.sh "${RELEASE_TAG}" > release-notes.txt
+          # --verify-tag: never create the tag here; it must already exist.
+          gh release create "${RELEASE_TAG}" --draft --verify-tag --notes-file release-notes.txt --title "${RELEASE_TAG}" ./dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
