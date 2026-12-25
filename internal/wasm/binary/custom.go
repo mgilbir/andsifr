@@ -13,8 +13,8 @@ import (
 func decodeCustomSection(r *bytes.Reader, name string, limit uint64) (result *wasm.CustomSection, err error) {
 	// limit comes from the declared section size, so bound it by the input before
 	// allocating: DWARF is enabled by default, which makes this path the default one.
-	if err = ensureSizeFits(r, limit, "custom section "+name); err != nil {
-		return nil, err
+	if sizeExceeds(r, limit) {
+		return nil, errSizeExceeds(r, limit, "custom section "+name)
 	}
 	buf := make([]byte, limit)
 	if _, err = io.ReadFull(r, buf); err != nil {
