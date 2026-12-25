@@ -1,6 +1,6 @@
 ;; On amd64, a float select lowers to `movsd y, tmp` + `xmmCMov cond, x, tmp`.
 ;; When the condition does not hold, tmp := y. If the tmp is declared to the
-;; register allocator as a def only, it may be evicted. See #2534.
+;; register allocator as a def only, it may be evicted.
 (module
   (func $g (param f64 f64 f64) (result f64)
     (f64.add (f64.add (local.get 0) (local.get 1)) (local.get 2)))
