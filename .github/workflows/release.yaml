@@ -134,6 +134,10 @@ jobs:
     needs: pre_release_test
     name: Release
     runs-on: ubuntu-24.04
+    # The repository's default GITHUB_TOKEN is read-only. Creating the draft
+    # release needs contents: write, granted to this job only.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:  # Ensure release_notes.sh can see prior commits
